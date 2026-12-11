@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Shout It Out</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@500;700;800&family=Figtree:wght@400;600;700&display=swap">
+<style>
+/* Layout: full-screen board, clue overlay with a host answer strip, scoreboard pinned at the bottom */
+:root{
+  color-scheme:dark;
+  --bg:#2a1610; --panel:#3d2117; --tile:#8a3a1c; --tile-hi:#a8481f; --tile-done:#33201a;
+  --gold:#f2b544; --cream:#fbeedd; --muted:#c9a892; --good:#6fbf73; --bad:#e2604f; --sage:#9fb38a;
+  --display:"Bricolage Grotesque",ui-sans-serif,system-ui,sans-serif;
+  --body:"Figtree",ui-sans-serif,system-ui,sans-serif;
+}
+html,body{height:100%}
+body{background:var(--bg);color:var(--cream);font-family:var(--body);font-size:16px;
+  padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px));
+  display:flex;flex-direction:column;box-sizing:border-box}
+*{box-sizing:border-box}
+button{font:inherit;cursor:pointer;border:0;border-radius:8px}
+button:focus-visible,input:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+header{display:flex;align-items:center;justify-content:space-between;gap:12px;padding-block:12px;flex-wrap:wrap}
+h1{font-family:var(--display);font-weight:800;font-size:clamp(1.4rem,3vw,2.2rem);margin:0;color:var(--gold);letter-spacing:-.01em}
+h1 small{font-family:var(--body);font-weight:600;font-size:.5em;color:var(--muted);margin-left:.6em;letter-spacing:.08em;text-transform:uppercase}
+.tools{display:flex;gap:8px;flex-wrap:wrap}
+.btn{background:var(--panel);color:var(--cream);padding:8px 14px;font-weight:600}
+.btn:hover{background:var(--tile)}
+.btn.primary{background:var(--gold);color:var(--bg)}
+.btn.primary:hover{background:#ffc95e}
+main{flex:1;min-height:0;display:flex;flex-direction:column}
+#board{flex:1;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));grid-auto-rows:1fr;gap:8px;min-height:320px}
+.cat{background:var(--panel);display:flex;align-items:center;justify-content:center;text-align:center;padding:8px;border-radius:8px;
+  font-family:var(--display);font-weight:700;font-size:clamp(.75rem,1.6vw,1.25rem);text-transform:uppercase;letter-spacing:.03em;color:var(--cream);text-wrap:balance}
+.tile{background:var(--tile);color:var(--gold);font-family:var(--display);font-weight:800;font-size:clamp(1.1rem,3.4vw,3rem);
+  box-shadow:inset 0 -4px 0 rgba(0,0,0,.25);transition:transform .08s,background .15s;font-variant-numeric:tabular-nums}
+.tile:hover:not(:disabled){background:var(--tile-hi);transform:translateY(-2px)}
+.tile:disabled{background:var(--tile-done);color:transparent;cursor:default;box-shadow:none}
+#scores{display:flex;gap:8px;padding-block:12px;flex-wrap:wrap}
+.score{flex:1 1 140px;background:var(--panel);border-radius:8px;padding:8px 12px;display:flex;justify-content:space-between;align-items:center;gap:8px;border-bottom:4px solid var(--c)}
+.score .nm{font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.score .pts{font-family:var(--display);font-weight:800;font-size:1.6rem;font-variant-numeric:tabular-nums}
+.score .key{font-size:.75rem;color:var(--muted);margin-right:4px}
+.neg{color:var(--bad)}
+/* overlay */
+.overlay{position:fixed;inset:0;background:var(--bg);z-index:20;display:flex;flex-direction:column;
+  padding:calc(env(safe-area-inset-top,0px) + 16px) max(16px,env(safe-area-inset-right,0px)) calc(env(safe-area-inset-bottom,0px) + 16px) max(16px,env(safe-area-inset-left,0px));overflow:auto}
+.ov-top{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.ov-cat{font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.ov-val{font-family:var(--display);font-weight:800;color:var(--gold);font-size:1.6rem}
+.clue{flex:1;display:flex;align-items:center;justify-content:center;text-align:center;font-family:var(--display);font-weight:700;
+  font-size:clamp(1.6rem,4.6vw,4rem);line-height:1.15;text-wrap:balance;padding-block:24px;max-width:1100px;margin:0 auto}
+.answer{background:var(--panel);border:2px dashed var(--sage);border-radius:12px;padding:12px 16px;display:flex;align-items:center;gap:14px;justify-content:center;flex-wrap:wrap;margin-bottom:16px}
+.answer .lbl{font-size:.75rem;letter-spacing:.14em;text-transform:uppercase;color:var(--sage);font-weight:700}
+.answer .txt{font-family:var(--display);font-weight:800;font-size:clamp(1.3rem,3vw,2.2rem);color:var(--cream)}
+.answer.hiddenAns .txt{filter:blur(14px);user-select:none}
+.award{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:8px}
+.aw{background:var(--panel);border-radius:10px;padding:8px;display:flex;flex-direction:column;gap:6px;border-top:4px solid var(--c)}
+.aw .nm{font-weight:700;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.aw .row{display:flex;gap:6px}
+.aw button{flex:1;padding:12px 6px;font-weight:700;font-size:1.05rem}
+.yes{background:var(--good);color:#132313}
+.no{background:transparent;color:var(--bad);border:2px solid var(--bad)!important;flex:0 0 52px!important}
+.hint{color:var(--muted);font-size:.85rem;text-align:center;margin-top:10px}
+kbd{background:var(--panel);border-radius:4px;padding:1px 6px;font-family:inherit;font-weight:700;color:var(--cream)}
+/* wishbone */
+.wish{font-family:var(--display);font-weight:800;font-size:clamp(2.5rem,9vw,7rem);color:var(--gold);text-align:center;animation:pop .5s ease-out}
+@keyframes pop{from{transform:scale(.4) rotate(-8deg);opacity:0}to{transform:none;opacity:1}}
+@media (prefers-reduced-motion:reduce){.wish{animation:none}.tile{transition:none}}
+.center{max-width:720px;margin:auto;width:100%;display:flex;flex-direction:column;gap:16px;text-align:center}
+.center h2{font-family:var(--display);font-size:clamp(1.8rem,5vw,3rem);margin:0;color:var(--gold);text-wrap:balance}
+.center p{color:var(--muted);margin:0;line-height:1.5}
+input[type=text],input[type=number]{background:var(--panel);color:var(--cream);border:2px solid var(--tile);border-radius:8px;padding:10px 12px;font:inherit;width:100%}
+.teams{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:8px;text-align:left}
+.teamIn{display:flex;gap:6px;align-items:center}
+.teamIn .sw{width:14px;height:40px;border-radius:4px;background:var(--c);flex:0 0 14px}
+.wagers{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px;text-align:left}
+.wagers label{display:flex;flex-direction:column;gap:4px;font-weight:700}
+.wagers label span{font-weight:400;color:var(--muted);font-size:.85rem}
+.check{display:flex;gap:8px;align-items:center;justify-content:center;color:var(--muted)}
+.timer{font-family:var(--display);font-weight:800;font-size:2rem;color:var(--gold);font-variant-numeric:tabular-nums}
+@media (max-width:640px){#board{gap:4px}.cat{font-size:.6rem;padding:4px}.tile{font-size:1rem}}
+[hidden]{display:none!important}
+body{margin:0}
+</style>
+
+</head>
+<body>
+<header>
+  <h1>Shout It Out <small id="roundLbl">Round 1</small></h1>
+  <div class="tools">
+    <button class="btn" id="undoBtn" title="Undo last score change">Undo</button>
+    <button class="btn" id="hideBtn"></button>
+    <button class="btn" id="nextBtn">Next round</button>
+    <button class="btn" id="newBtn">New game</button>
+  </div>
+</header>
+<main><div id="board"></div></main>
+<div id="scores"></div>
+<div class="overlay" id="ov" hidden></div>
+
+<script>
+// ---------- QUESTIONS (edit freely) ----------
+const ROUNDS = [
+ { name:"Round 1", values:[100,200,300,400,500], wishbones:1, cats:[
+  {name:"Big Screen", q:[
+   ["Which 1997 film follows Jack and Rose aboard a doomed ship?","Titanic"],
+   ["Who directed Jurassic Park?","Steven Spielberg"],
+   ["What 2008 film kicked off the Marvel Cinematic Universe?","Iron Man"],
+   ["What was the first non-English-language film to win Best Picture?","Parasite"],
+   ["What film won the very first Academy Award for Best Picture?","Wings"]]},
+  {name:"TV Binge", q:[
+   ["In Friends, what is the name of the coffee shop?","Central Perk"],
+   ["In The Office, what paper company does Michael Scott work for?","Dunder Mifflin"],
+   ["In Breaking Bad, what alias does Walter White use?","Heisenberg"],
+   ["In Game of Thrones, what is the name of Arya Stark's sword?","Needle"],
+   ["In Stranger Things, what is the name of the Indiana town?","Hawkins"]]},
+  {name:"Chart Toppers", q:[
+   ["Whose fans are called Swifties?","Taylor Swift"],
+   ["Which K-pop group includes RM, Jin, Suga, J-Hope, Jimin, V and Jungkook?","BTS"],
+   ["What do Lady Gaga's fans call themselves?","Little Monsters"],
+   ["Which singer named her albums 19, 21, 25 and 30 after her age?","Adele"],
+   ["Who holds the record for the most Grammy wins ever?","Beyonce"]]},
+  {name:"Game On", q:[
+   ["In Minecraft, what green creature sneaks up and explodes?","A Creeper"],
+   ["What is the name of the hero in The Legend of Zelda?","Link (not Zelda!)"],
+   ["Which company created Sonic the Hedgehog?","Sega"],
+   ["What color is Blinky, the ghost in Pac-Man?","Red"],
+   ["In what year were the first Pokemon games released in Japan?","1996"]]},
+  {name:"Stage Names", q:[
+   ["Marshall Mathers is better known as which rapper?","Eminem"],
+   ["Robyn Fenty is better known as which singer?","Rihanna"],
+   ["Caryn Johnson is better known as which actress?","Whoopi Goldberg"],
+   ["Peter Gene Hernandez is better known as which singer?","Bruno Mars"],
+   ["Nicolas Coppola is better known as which actor?","Nicolas Cage"]]},
+  {name:"Animated Hits", q:[
+   ["In Frozen, which sister has ice powers?","Elsa"],
+   ["What was Pixar's first feature film?","Toy Story"],
+   ["Who voices Donkey in Shrek?","Eddie Murphy"],
+   ["What is the family's last name in Encanto?","Madrigal"],
+   ["What 2018 animated Spider-Man film won the Oscar?","Spider-Man: Into the Spider-Verse"]]}
+ ]},
+ { name:"Round 2", values:[200,400,600,800,1000], wishbones:2, cats:[
+  {name:"Oscar Night", q:[
+   ["Which actor won his first Oscar for The Revenant?","Leonardo DiCaprio"],
+   ["Which film won Best Picture at the 2024 Oscars?","Oppenheimer"],
+   ["Which Lord of the Rings film tied the record with 11 Oscars?","The Return of the King"],
+   ["Who has won the most acting Oscars, with four?","Katharine Hepburn"],
+   ["Who is the youngest Best Actress winner ever, at 21?","Marlee Matlin"]]},
+  {name:"Sitcom Superfans", q:[
+   ["In Seinfeld, what is the last name of Jerry's neighbor across the hall?","Kramer"],
+   ["In Friends, what is the name of Ross's pet monkey?","Marcel"],
+   ["In How I Met Your Mother, what is the gang's bar called?","MacLaren's"],
+   ["In The Office, what is the name of Dwight's family farm?","Schrute Farms"],
+   ["In Parks and Recreation, what is the name of the beloved miniature horse?","Li'l Sebastian"]]},
+  {name:"Band Practice", q:[
+   ["Which band was fronted by Freddie Mercury?","Queen"],
+   ["Which band's album Nevermind shows a baby in a swimming pool?","Nirvana"],
+   ["Which band's Dark Side of the Moon cover shows a prism?","Pink Floyd"],
+   ["Name all five Spice Girls by their nicknames.","Scary, Sporty, Baby, Ginger, Posh"],
+   ["What was the name of Prince's backing band in Purple Rain?","The Revolution"]]},
+  {name:"Reality Check", q:[
+   ["Which island show is hosted by Jeff Probst?","Survivor"],
+   ["Which show made 'You're fired!' a catchphrase?","The Apprentice"],
+   ["Who won the first season of American Idol?","Kelly Clarkson"],
+   ["On The Great British Bake Off, which judge is famous for his handshake?","Paul Hollywood"],
+   ["Who won the very first season of Survivor in 2000?","Richard Hatch"]]},
+  {name:"Capes & Cowls", q:[
+   ["What is Spider-Man's real name?","Peter Parker"],
+   ["What metal coats Wolverine's skeleton?","Adamantium"],
+   ["What is Black Widow's real name?","Natasha Romanoff"],
+   ["Which Infinity Stone sits in Vision's forehead?","The Mind Stone"],
+   ["In what year did Superman first appear in Action Comics #1?","1938"]]},
+  {name:"Extremely Online", q:[
+   ["Which app is known for short videos and a For You page?","TikTok"],
+   ["What was Twitter renamed in 2023?","X"],
+   ["What breed of dog is in the Doge meme?","Shiba Inu"],
+   ["What does GIF stand for?","Graphics Interchange Format"],
+   ["What is the title of the first video ever uploaded to YouTube?","Me at the zoo"]]}
+ ]}
+];
+const FINAL = { cat:"Shaken, Not Stirred",
+  q:"Which actor played James Bond in the most official Bond films, with seven?",
+  a:"Roger Moore" };
+const COLORS=["#f2b544","#6fbf73","#e2604f","#7fb3d5","#c38bd6","#e8915b","#9fb38a","#f0d9a8"];
+
+// ---------- STATE ----------
+const KEY="gobble-board-v6";
+let S = load() || fresh(["Team 1","Team 2"]);
+function fresh(names){
+  return {teams:names.map((n,i)=>({name:n,score:0,c:COLORS[i%COLORS.length]})),round:0,used:{},wish:pickWish(),hide:true,history:[],phase:"setup"};
+}
+function pickWish(){
+  return ROUNDS.map(r=>{const s=new Set();while(s.size<r.wishbones){const c=Math.floor(Math.random()*6),v=1+Math.floor(Math.random()*4);s.add(c+"-"+v)}return[...s]});
+}
+function save(){try{localStorage.setItem(KEY,JSON.stringify(S))}catch(e){}}
+function load(){try{return JSON.parse(localStorage.getItem(KEY))}catch(e){return null}}
+const $=s=>document.querySelector(s);
+const esc=s=>String(s).replace(/[&<>"]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+const ov=$("#ov");
+
+function addScore(i,d){S.teams[i].score+=d;S.history.push([i,d]);save();renderScores()}
+$("#undoBtn").onclick=()=>{const h=S.history.pop();if(h){S.teams[h[0]].score-=h[1];save();renderScores()}};
+$("#hideBtn").onclick=()=>{S.hide=!S.hide;save();renderHide()};
+function renderHide(){$("#hideBtn").textContent=S.hide?"Mode: I'm playing too":"Mode: just hosting"}
+$("#nextBtn").onclick=()=>{if(S.round<ROUNDS.length-1){S.round++;save();renderBoard()}else finalRound()};
+$("#newBtn").onclick=()=>{S.phase="setup";save();setup()};
+
+// ---------- RENDER ----------
+function renderBoard(){
+  const R=ROUNDS[S.round];
+  $("#roundLbl").textContent=R.name+(S.round?" · double points":"");
+  $("#nextBtn").textContent=S.round<ROUNDS.length-1?"Next round":"Final question";
+  let h=R.cats.map(c=>`<div class="cat">${esc(c.name)}</div>`).join("");
+  for(let v=0;v<5;v++)for(let c=0;c<6;c++){
+    const id=S.round+"-"+c+"-"+v;
+    h+=`<button class="tile" data-c="${c}" data-v="${v}" ${S.used[id]?"disabled":""} aria-label="${esc(R.cats[c].name)} for ${R.values[v]}">${R.values[v]}</button>`;
+  }
+  $("#board").innerHTML=h;
+  $("#board").querySelectorAll(".tile").forEach(b=>b.onclick=()=>openClue(+b.dataset.c,+b.dataset.v));
+  renderScores();renderHide();
+}
+function renderScores(){
+  $("#scores").innerHTML=S.teams.map((t,i)=>`<div class="score" style="--c:${t.c}"><span class="nm"><span class="key">${i+1}</span>${esc(t.name)}</span><span class="pts ${t.score<0?"neg":""}">${t.score}</span></div>`).join("");
+}
+
+// ---------- CLUE ----------
+let keyHandler=null;
+function closeOv(){ov.hidden=true;ov.innerHTML="";keyHandler=null;clearInterval(tick)}
+function openClue(c,v){
+  const R=ROUNDS[S.round],cat=R.cats[c],[q,a]=cat.q[v],id=S.round+"-"+c+"-"+v;
+  const isWish=S.wish[S.round].includes(c+"-"+v);
+  const done=()=>{S.used[id]=1;save();closeOv();renderBoard()};
+  ov.hidden=false;
+  if(isWish){
+    ov.innerHTML=`<div class="center"><div class="wish">WILD CARD!</div>
+      <p>Bonus clue. One team plays it alone and bets any amount up to their score (or ${Math.max(...R.values)}, whichever is more).</p>
+      <div class="teams" id="wt">${S.teams.map((t,i)=>`<button class="btn" style="border-bottom:4px solid ${t.c}" data-i="${i}">${esc(t.name)}</button>`).join("")}</div>
+      <input type="number" id="wbet" min="0" placeholder="Wager" aria-label="Wager">
+      <button class="btn primary" id="wgo">Show the clue</button></div>`;
+    let who=0;const btns=ov.querySelectorAll("#wt button");
+    const sel=i=>{who=i;btns.forEach((b,j)=>b.style.background=j==i?"var(--tile)":"")};sel(0);
+    btns.forEach(b=>b.onclick=()=>sel(+b.dataset.i));
+    $("#wgo").onclick=()=>{
+      const cap=Math.max(S.teams[who].score,Math.max(...R.values));
+      const bet=Math.min(Math.max(0,parseInt($("#wbet").value)||0),cap);
+      showClue(cat.name,"Wild card · "+bet,q,a,[{i:who,val:bet}],done);
+    };
+    $("#wbet").focus();
+    return;
+  }
+  showClue(cat.name,R.values[v],q,a,S.teams.map((t,i)=>({i,val:R.values[v]})),done);
+}
+function showClue(catName,label,q,a,players,done){
+  ov.innerHTML=`<div class="ov-top"><span class="ov-cat">${esc(catName)}</span><span class="ov-val">${esc(label)}</span>
+    <button class="btn" id="back">Back to board <kbd>Esc</kbd></button></div>
+    <div class="clue">${esc(q)}</div>
+    <div class="answer" id="ans"><span class="lbl">Answer</span><span class="txt">${S.hide?"Everyone shout it out!":esc(a)}</span>
+      ${S.hide?'<button class="btn primary" id="rev">Reveal answer <kbd>Space</kbd></button>':""}</div>
+    <div class="award" id="aw" ${S.hide?"hidden":""}>${players.map(p=>{const t=S.teams[p.i];return `<div class="aw" style="--c:${t.c}"><div class="nm">${esc(t.name)}</div>
+      <div class="row"><button class="yes" data-i="${p.i}" data-v="${p.val}">+${p.val}</button><button class="no" data-i="${p.i}" data-v="${p.val}" aria-label="Wrong, minus ${p.val}">−</button></div></div>`}).join("")}</div>
+    <p class="hint">${S.hide?"Press <kbd>Space</kbd> to reveal, then give points to whoever said it first · ":""}Number keys <kbd>1</kbd>–<kbd>${players.length>1?S.teams.length:players[0].i+1}</kbd> award points and close · <kbd>Shift</kbd>+number takes points away · <kbd>Esc</kbd> nobody got it</p>`;
+  let revealed=!S.hide;
+  const reveal=()=>{if(revealed)return;revealed=true;$("#ans .txt").textContent=a;$("#aw").hidden=false;const r=$("#rev");if(r)r.remove()};
+  if($("#rev"))$("#rev").onclick=reveal;
+  $("#back").onclick=done;
+  const val=i=>{const p=players.find(p=>p.i==i);return p?p.val:null};
+  ov.querySelectorAll(".yes").forEach(b=>b.onclick=()=>{addScore(+b.dataset.i,+b.dataset.v);done()});
+  ov.querySelectorAll(".no").forEach(b=>b.onclick=()=>{addScore(+b.dataset.i,-b.dataset.v);b.blur()});
+  keyHandler=e=>{
+    if(e.key==="Escape")return done();
+    if(e.key===" "){e.preventDefault();return reveal()}
+    const m=(e.code||"").match(/^(Digit|Numpad)(\d)$/);
+    if(m&&revealed){const i=+m[2]-1,v=val(i);if(v==null)return;
+      if(e.shiftKey){addScore(i,-v)}else{addScore(i,v);done()}}
+  };
+}
+
+// ---------- FINAL ----------
+let tick;
+function finalRound(){
+  ov.hidden=false;
+  ov.innerHTML=`<div class="center"><span class="ov-cat">Final question</span><h2>${esc(FINAL.cat)}</h2>
+    <p>Each team secretly writes a wager, from 0 up to their score. Type the wagers in, then show the clue.</p>
+    <div class="wagers">${S.teams.map((t,i)=>`<label>${esc(t.name)}<span>Score ${t.score}</span><input type="number" min="0" id="fw${i}" value="0"></label>`).join("")}</div>
+    <button class="btn primary" id="fgo">Show the final clue</button><button class="btn" id="fback">Back to board</button></div>`;
+  $("#fback").onclick=closeOv;
+  $("#fgo").onclick=()=>{
+    const w=S.teams.map((t,i)=>Math.min(Math.max(0,parseInt($("#fw"+i).value)||0),Math.max(0,t.score)));
+    let left=30;
+    ov.innerHTML=`<div class="ov-top"><span class="ov-cat">${esc(FINAL.cat)}</span><span class="timer" id="tm">30</span></div>
+      <div class="clue">${esc(FINAL.q)}</div>
+      <div class="answer" id="ans"><span class="lbl">Answer</span><span class="txt">${S.hide?"Write it down! Press Space to reveal.":esc(FINAL.a)}</span></div>
+      <div class="award">${S.teams.map((t,i)=>`<div class="aw" style="--c:${t.c}"><div class="nm">${esc(t.name)} · bet ${w[i]}</div>
+        <div class="row"><button class="yes" data-i="${i}">Right</button><button class="no" data-i="${i}" aria-label="Wrong">✗</button></div></div>`).join("")}</div>
+      <p class="hint">Mark each team, then <button class="btn primary" id="fin">See the winner</button></p>`;
+    const freveal=()=>{$("#ans .txt").textContent=FINAL.a};
+    tick=setInterval(()=>{left--;$("#tm").textContent=left;if(left<=0){clearInterval(tick);$("#tm").textContent="Time!";freveal()}},1000);
+    const marked={};
+    ov.querySelectorAll(".aw button").forEach(b=>b.onclick=()=>{
+      const i=+b.dataset.i;if(marked[i])addScore(i,-marked[i]);
+      marked[i]=b.classList.contains("yes")?w[i]:-w[i];addScore(i,marked[i]);
+      b.parentNode.querySelectorAll("button").forEach(x=>x.style.opacity=x===b?1:.35);
+    });
+    $("#fin").onclick=winner;
+    keyHandler=e=>{if(e.key===" "){e.preventDefault();freveal()}};
+  };
+}
+function winner(){
+  clearInterval(tick);
+  const sorted=[...S.teams].sort((a,b)=>b.score-a.score);
+  const top=sorted.filter(t=>t.score===sorted[0].score);
+  ov.innerHTML=`<div class="center"><div class="wish">${top.length>1?"It's a tie!":esc(top[0].name)+" wins!"}</div>
+    <div class="teams">${sorted.map(t=>`<div class="score" style="--c:${t.c}"><span class="nm">${esc(t.name)}</span><span class="pts">${t.score}</span></div>`).join("")}</div>
+    <button class="btn primary" id="again">Play again</button></div>`;
+  $("#again").onclick=()=>{S.phase="setup";save();setup()};
+}
+
+// ---------- SETUP ----------
+function setup(){
+  ov.hidden=false;
+  const names=S.teams.map(t=>t.name);
+  const draw=()=>{
+    ov.innerHTML=`<div class="center"><h2>Shout It Out</h2>
+      <p>A trivia board for a room full of people yelling answers. One person runs the screen and reads the clues, and can play along or just judge.</p>
+      <div class="teams">${names.map((n,i)=>`<div class="teamIn" style="--c:${COLORS[i%COLORS.length]}"><span class="sw"></span>
+        <input type="text" id="tn${i}" value="${esc(n)}" aria-label="Team ${i+1} name"><button class="btn" data-x="${i}" aria-label="Remove team">✕</button></div>`).join("")}</div>
+      <button class="btn" id="addT">Add a team</button>
+      <div class="teams">
+        <label class="check"><input type="radio" name="mode" id="modePlay" ${S.hide?"checked":""}> I'm playing too: keep answers hidden until I reveal them</label>
+        <label class="check"><input type="radio" name="mode" id="modeHost" ${S.hide?"":"checked"}> I'm just hosting: show me the answer right away</label>
+      </div>
+      <p>Playing too? Add yourself to a team. Read the clue, let everyone shout (you included), then press Space and give the points to whoever said it first.</p>
+      <button class="btn primary" id="start">Start the game</button>
+      ${Object.keys(S.used).length&&S.phase!=="setup-new"?'<button class="btn" id="resume">Resume the saved game</button>':""}
+      <p>Keys: <kbd>1</kbd>–<kbd>8</kbd> give points to that team · <kbd>Shift</kbd>+number takes them away · <kbd>Space</kbd> reveals · <kbd>Esc</kbd> back to board</p></div>`;
+    const sync=()=>names.forEach((_,i)=>names[i]=$("#tn"+i).value);
+    ov.querySelectorAll("[data-x]").forEach(b=>b.onclick=()=>{sync();if(names.length>1){names.splice(+b.dataset.x,1);draw()}});
+    $("#addT").onclick=()=>{sync();if(names.length<8){names.push("Team "+(names.length+1));draw()}};
+    $("#start").onclick=()=>{sync();const hide=$("#modePlay").checked;S=fresh(names.map((n,i)=>n.trim()||"Team "+(i+1)));S.hide=hide;S.phase="play";save();closeOv();renderBoard()};
+    if($("#resume"))$("#resume").onclick=()=>{S.phase="play";save();closeOv();renderBoard()};
+  };
+  draw();
+}
+document.addEventListener("keydown",e=>{if(keyHandler&&!(e.target.tagName==="INPUT"&&e.key!=="Escape"))keyHandler(e)});
+
+renderBoard();
+if(S.phase!=="play")setup();
+</script>
+
+</body>
+</html>
